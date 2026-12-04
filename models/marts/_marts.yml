@@ -1,0 +1,181 @@
+version: 2
+
+models:
+  - name: fct_order_line_otif
+    description: "One row per order line that is due. {{ doc('otif_rule') }}"
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: order_line_id
+        data_type: varchar
+        constraints:
+          - type: not_null
+        data_tests: [unique, not_null]
+      - name: order_id
+        data_type: integer
+      - name: line_no
+        data_type: integer
+      - name: customer_id
+        data_type: integer
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_customer'), field: customer_id}
+      - name: product_id
+        data_type: integer
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_product'), field: product_id}
+      - name: order_date
+        data_type: date
+      - name: promised_date
+        data_type: date
+        constraints:
+          - type: not_null
+      - name: quantity_ordered
+        data_type: integer
+      - name: quantity_invoiced
+        data_type: hugeint
+      - name: first_invoice_date
+        data_type: date
+      - name: completed_date
+        data_type: date
+      - name: production_finished_date
+        data_type: date
+      - name: is_on_time
+        data_type: boolean
+      - name: is_in_full
+        data_type: boolean
+      - name: is_otif
+        data_type: boolean
+        data_tests: [not_null]
+      - name: otif_reason
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments:
+                values:
+                  - on time in full
+                  - production finished late
+                  - nothing invoiced
+                  - delivered short
+                  - completed late after a partial delivery
+                  - dispatched late
+      - name: days_late
+        data_type: bigint
+
+  - name: dim_customer
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: customer_id
+        data_type: integer
+        constraints:
+          - type: not_null
+        data_tests: [unique, not_null]
+      - name: customer_name
+        data_type: varchar
+      - name: customer_group
+        data_type: varchar
+      - name: state
+        data_type: varchar
+      - name: region
+        data_type: varchar
+
+  - name: dim_product
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: product_id
+        data_type: integer
+        constraints:
+          - type: not_null
+        data_tests: [unique, not_null]
+      - name: product_name
+        data_type: varchar
+      - name: product_family
+        data_type: varchar
+      - name: subproduct
+        data_type: varchar
+
+  - name: metricflow_time_spine
+    time_spine:
+      standard_granularity_column: date_day
+    columns:
+      - name: date_day
+        granularity: day
+
+unit_tests:
+  - name: completion_date_is_the_invoice_that_reaches_the_ordered_quantity
+    description: Two partial invoices. The line is complete on the second one, not the first.
+    model: int_order_line_completion
+    given:
+      - input: ref('stg_order_lines')
+        rows:
+          - {order_line_id: "1-1", quantity_ordered: 1000}
+      - input: ref('stg_invoice_lines')
+        rows:
+          - {invoice_id: 1, order_line_id: "1-1", invoice_date: "2026-05-10", quantity_invoiced: 400, is_authorized: true}
+          - {invoice_id: 2, order_line_id: "1-1", invoice_date: "2026-05-14", quantity_invoiced: 600, is_authorized: true}
+    expect:
+      rows:
+        - {order_line_id: "1-1", quantity_invoiced: 1000, first_invoice_date: "2026-05-10", completed_date: "2026-05-14"}
+
+  - name: cancelled_invoice_does_not_deliver_anything
+    model: int_order_line_completion
+    given:
+      - input: ref('stg_order_lines')
+        rows:
+          - {order_line_id: "2-1", quantity_ordered: 500}
+      - input: ref('stg_invoice_lines')
+        rows:
+          - {invoice_id: 1, order_line_id: "2-1", invoice_date: "2026-05-10", quantity_invoiced: 500, is_authorized: false}
+          - {invoice_id: 2, order_line_id: "2-1", invoice_date: "2026-05-13", quantity_invoiced: 500, is_authorized: true}
+    expect:
+      rows:
+        - {order_line_id: "2-1", quantity_invoiced: 500, first_invoice_date: "2026-05-13", completed_date: "2026-05-13"}
+
+  - name: short_delivery_is_never_complete
+    model: int_order_line_completion
+    given:
+      - input: ref('stg_order_lines')
+        rows:
+          - {order_line_id: "3-1", quantity_ordered: 1000}
+          - {order_line_id: "3-2", quantity_ordered: 1000}
+      - input: ref('stg_invoice_lines')
+        rows:
+          - {invoice_id: 1, order_line_id: "3-1", invoice_date: "2026-05-10", quantity_invoiced: 800, is_authorized: true}
+    expect:
+      rows:
+        - {order_line_id: "3-1", quantity_invoiced: 800, first_invoice_date: "2026-05-10", completed_date: null}
+        - {order_line_id: "3-2", quantity_invoiced: 0, first_invoice_date: null, completed_date: null}
+
+  - name: started_on_time_and_completed_late_is_not_otif
+    description: The first invoice beat the promise. The one that completed the order did not.
+    model: fct_order_line_otif
+    given:
+      - input: ref('stg_order_lines')
+        rows:
+          - {order_line_id: "4-1", order_id: 4, line_no: 1, product_id: 1, quantity_ordered: 1000}
+          - {order_line_id: "5-1", order_id: 5, line_no: 1, product_id: 1, quantity_ordered: 1000}
+          - {order_line_id: "6-1", order_id: 6, line_no: 1, product_id: 1, quantity_ordered: 1000}
+      - input: ref('stg_sales_orders')
+        rows:
+          - {order_id: 4, customer_id: 1, order_date: "2026-05-01", promised_date: "2026-05-12"}
+          - {order_id: 5, customer_id: 1, order_date: "2026-05-01", promised_date: "2026-05-12"}
+          - {order_id: 6, customer_id: 1, order_date: "2026-06-25", promised_date: "2026-07-05"}
+      - input: ref('int_order_line_completion')
+        rows:
+          - {order_line_id: "4-1", quantity_invoiced: 1000, first_invoice_date: "2026-05-10", completed_date: "2026-05-14"}
+          - {order_line_id: "5-1", quantity_invoiced: 1000, first_invoice_date: "2026-05-12", completed_date: "2026-05-12"}
+          - {order_line_id: "6-1", quantity_invoiced: 0, first_invoice_date: null, completed_date: null}
+      - input: ref('stg_production_orders')
+        rows:
+          - {order_line_id: "4-1", finished_date: "2026-05-09"}
+          - {order_line_id: "5-1", finished_date: "2026-05-11"}
+    expect:
+      rows:
+        - {order_line_id: "4-1", is_on_time: true, is_in_full: true, is_otif: false, otif_reason: "completed late after a partial delivery", days_late: 2}
+        - {order_line_id: "5-1", is_on_time: true, is_in_full: true, is_otif: true, otif_reason: "on time in full", days_late: null}

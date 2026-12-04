@@ -1,0 +1,29 @@
+name: otif
+version: "1.0.0"
+profile: otif
+
+model-paths: [models]
+seed-paths: [seeds]
+test-paths: [tests]
+
+vars:
+  # The day the numbers are read. A line promised after this day is not due yet and is left out of the rate.
+  as_of_date: "2026-06-30"
+
+models:
+  otif:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: table
+
+seeds:
+  otif:
+    raw_sales_orders:
+      +column_types: {order_date: date, promised_date: date}
+    raw_production_orders:
+      +column_types: {finished_date: date}
+    raw_invoice_lines:
+      +column_types: {invoice_date: date}

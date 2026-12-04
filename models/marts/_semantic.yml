@@ -1,0 +1,96 @@
+version: 2
+
+# The metric, defined once. A dashboard, a notebook, or an assistant asks for
+# otif_rate by name and gets this calculation, with these dimensions.
+
+semantic_models:
+  - name: order_line_otif
+    description: Order lines that are due, with the on time in full verdict.
+    model: ref('fct_order_line_otif')
+    defaults:
+      agg_time_dimension: promised_date
+    entities:
+      - name: order_line
+        type: primary
+        expr: order_line_id
+      - name: customer
+        type: foreign
+        expr: customer_id
+      - name: product
+        type: foreign
+        expr: product_id
+    dimensions:
+      - name: promised_date
+        type: time
+        type_params:
+          time_granularity: day
+      - name: otif_reason
+        type: categorical
+    measures:
+      - name: lines_due
+        agg: sum
+        expr: "1"
+        create_metric: true
+      - name: lines_otif
+        agg: sum
+        expr: "case when is_otif then 1 else 0 end"
+        create_metric: true
+      - name: lines_on_time
+        agg: sum
+        expr: "case when is_on_time then 1 else 0 end"
+        create_metric: true
+      - name: lines_in_full
+        agg: sum
+        expr: "case when is_in_full then 1 else 0 end"
+        create_metric: true
+
+  - name: customers
+    model: ref('dim_customer')
+    entities:
+      - name: customer
+        type: primary
+        expr: customer_id
+    dimensions:
+      - name: customer_name
+        type: categorical
+      - name: customer_group
+        type: categorical
+      - name: state
+        type: categorical
+      - name: region
+        type: categorical
+
+  - name: products
+    model: ref('dim_product')
+    entities:
+      - name: product
+        type: primary
+        expr: product_id
+    dimensions:
+      - name: product_name
+        type: categorical
+      - name: product_family
+        type: categorical
+      - name: subproduct
+        type: categorical
+
+metrics:
+  - name: otif_rate
+    label: On time in full rate
+    description: Lines on time in full divided by lines due.
+    type: ratio
+    type_params:
+      numerator: lines_otif
+      denominator: lines_due
+  - name: on_time_rate
+    label: On time rate
+    type: ratio
+    type_params:
+      numerator: lines_on_time
+      denominator: lines_due
+  - name: in_full_rate
+    label: In full rate
+    type: ratio
+    type_params:
+      numerator: lines_in_full
+      denominator: lines_due

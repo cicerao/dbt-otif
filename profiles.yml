@@ -1,0 +1,9 @@
+# Runs on a local DuckDB file, so the project needs no account and no warehouse.
+# On Snowflake or Databricks only this file changes.
+otif:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: target/otif.duckdb
+      threads: 4

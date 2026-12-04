@@ -1,0 +1,16 @@
+product_id,product_name,product_family,subproduct
+1,regular slotted small,corrugated box,regular slotted
+2,regular slotted medium,corrugated box,regular slotted
+3,regular slotted large,corrugated box,regular slotted
+4,die cut small,corrugated box,die cut
+5,die cut medium,corrugated box,die cut
+6,die cut large,corrugated box,die cut
+7,tray small,corrugated box,tray
+8,tray medium,corrugated box,tray
+9,tray large,corrugated box,tray
+10,single wall small,corrugated sheet,single wall
+11,single wall medium,corrugated sheet,single wall
+12,single wall large,corrugated sheet,single wall
+13,double wall small,corrugated sheet,double wall
+14,double wall medium,corrugated sheet,double wall
+15,double wall large,corrugated sheet,double wall

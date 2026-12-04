@@ -1,0 +1,66 @@
+version: 2
+
+models:
+  - name: stg_sales_orders
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: customer_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_customers'), field: customer_id}
+      - name: promised_date
+        data_tests: [not_null]
+
+  - name: stg_order_lines
+    columns:
+      - name: order_line_id
+        data_tests: [unique, not_null]
+      - name: order_id
+        data_tests:
+          - relationships:
+              arguments: {to: ref('stg_sales_orders'), field: order_id}
+      - name: product_id
+        data_tests:
+          - relationships:
+              arguments: {to: ref('stg_products'), field: product_id}
+      - name: quantity_ordered
+        data_tests: [not_null]
+
+  - name: stg_invoice_lines
+    columns:
+      - name: invoice_id
+        data_tests: [unique, not_null]
+      - name: order_line_id
+        data_tests:
+          - relationships:
+              arguments: {to: ref('stg_order_lines'), field: order_line_id}
+
+  - name: stg_production_orders
+    columns:
+      - name: production_order_id
+        data_tests: [unique, not_null]
+      - name: order_line_id
+        data_tests:
+          - unique
+          - relationships:
+              arguments: {to: ref('stg_order_lines'), field: order_line_id}
+
+  - name: stg_customers
+    columns:
+      - name: customer_id
+        data_tests: [unique, not_null]
+
+  - name: stg_products
+    columns:
+      - name: product_id
+        data_tests: [unique, not_null]
+
+seeds:
+  - name: raw_invoice_lines
+    columns:
+      - name: status
+        data_tests:
+          - accepted_values:
+              arguments: {values: [authorized, cancelled]}
